@@ -54,13 +54,18 @@ test('a repeated borrow or return by the same person redirects quietly', async (
   }
   assert.ok((await (await get('/', bob)).text()).includes('Borrowed by bob'));
 
-  // The first Return succeeds. A second one from the same person is no longer
-  // the borrower, so it is refused like any other non-borrower's Return (403).
+  // The first Return succeeds. A double-click lands back on the board with a gentle banner.
   const first = await post('/items/1/return', {}, bob);
   assert.equal(first.status, 302);
   assert.doesNotMatch(first.headers.get('set-cookie') ?? '', /flash_kind=error/);
   assert.ok((await (await get('/', bob)).text()).includes('Available'));
-  assert.equal((await post('/items/1/return', {}, bob)).status, 403);
+
+  const second = await post('/items/1/return', {}, bob);
+  assert.equal(second.status, 302);
+  assert.equal(second.headers.get('location'), '/');
+  assert.match(second.headers.get('set-cookie'), /flash=This%20item%20is%20already%20back/);
+  assert.match(second.headers.get('set-cookie'), /flash_kind=error/);
+  assert.ok((await (await get('/', bob)).text()).includes('Available'));
 });
 
 test('a conflicting board action redirects to the board with an error flash', async () => {
@@ -150,7 +155,8 @@ test('a third member cannot "return" an available item', async () => {
   await post('/items', { title: 'Cordless drill', description: '' }, alice);
 
   const res = await post('/items/1/return', {}, chen);
-  assert.equal(res.status, 403);
-  assert.ok((await res.text()).includes('Only the borrower or owner can return this item'));
+  assert.equal(res.status, 302);
+  assert.equal(res.headers.get('location'), '/');
+  assert.match(res.headers.get('set-cookie'), /flash_kind=error/);
   assert.ok((await (await get('/', bob)).text()).includes('Available'));
 });

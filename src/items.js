@@ -95,10 +95,12 @@ export function borrowItem(db, userId, itemId) {
 
 export function returnItem(db, userId, itemId) {
   const item = mustGet(db, itemId);
+  // Not on loan: a repeat (double-click) or a stale board. Refuse for everyone with a
+  // 409, which the board shows as a gentle banner; nothing changes.
+  if (item.borrower_id === null) throw new AppError(409, 'This item is already back and available');
   if (userId !== item.borrower_id && userId !== item.owner_id) {
     throw new AppError(403, 'Only the borrower or owner can return this item');
   }
-  if (item.borrower_id === null) return item; // already returned: a repeat is a no-op success
   db.prepare('UPDATE items SET borrower_id = NULL, borrowed_at = NULL WHERE id = ?').run(itemId);
   return getItem(db, itemId);
 }
