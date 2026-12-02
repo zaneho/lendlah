@@ -181,6 +181,79 @@ test('a malformed percent path is a 400, not a 500', async () => {
   assert.equal((await get('/items/%E0/edit', alice)).status, 400);
 });
 
+test('static files do not consume the flash message', async () => {
+  const res = await get('/style.css', 'flash=hello');
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('set-cookie'), null);
+});
+
+test('a malformed static path is handled without a 500', async () => {
+  const res = await get('/%E0.css');
+  assert.ok(res.status < 500, `got ${res.status}`);
+  const alice = await signup('alice');
+  const loggedIn = await get('/%E0.css', alice);
+  assert.equal(loggedIn.status, 404);
+  assert.ok((await loggedIn.text()).includes('Page not found'));
+});
+
+test('a POST without a form body is handled, not a 500', async () => {
+  const login = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual' });
+  assert.equal(login.status, 401);
+  const signupRes = await fetch(`${base}/signup`, { method: 'POST', redirect: 'manual' });
+  assert.equal(signupRes.status, 400);
+  const alice = await signup('alice');
+  const item = await fetch(`${base}/items`, { method: 'POST', redirect: 'manual', headers: { cookie: alice } });
+  assert.equal(item.status, 400);
+});
+
+test('repeated form fields are rejected, not joined', async () => {
+  const alice = await signup('alice');
+  const res = await fetch(`${base}/items`, {
+    method: 'POST',
+    redirect: 'manual',
+    headers: { cookie: alice, 'content-type': 'application/x-www-form-urlencoded' },
+    body: 'title=Drill&title=Saw',
+  });
+  assert.equal(res.status, 400);
+  assert.ok(!(await (await get('/', alice)).text()).includes('Drill,Saw'));
+});
+
+test('emoji titles get a whole emoji in the thumbnail', async () => {
+  const alice = await signup('alice');
+  await post('/items', { title: '🔧 Wrench set', description: '' }, alice);
+  const html = await (await get('/', alice)).text();
+  assert.match(html, /<div class="thumb" aria-hidden="true">🔧<\/div>/);
+});
+
+test('logging in again ends the previous session', async () => {
+  const alice = await signup('alice');
+  await signup('bob');
+  const res = await post('/login', { username: 'bob', password: 'password1' }, alice);
+  assert.equal(res.status, 302);
+  const old = await get('/', alice);
+  assert.equal(old.status, 302);
+  assert.equal(old.headers.get('location'), '/login');
+});
+
+test('cross-site form posts are refused', async () => {
+  await signup('alice');
+  const res = await fetch(`${base}/login`, {
+    method: 'POST',
+    redirect: 'manual',
+    headers: { origin: 'http://localhost:5173', 'content-type': 'application/x-www-form-urlencoded' },
+    body: 'username=alice&password=password1',
+  });
+  assert.equal(res.status, 403);
+  assert.equal(res.headers.get('set-cookie'), null);
+  const same = await fetch(`${base}/login`, {
+    method: 'POST',
+    redirect: 'manual',
+    headers: { origin: base, 'content-type': 'application/x-www-form-urlencoded' },
+    body: 'username=alice&password=password1',
+  });
+  assert.equal(same.status, 302);
+});
+
 test('logout ends the session', async () => {
   const alice = await signup('alice');
   const out = await post('/logout', {}, alice);

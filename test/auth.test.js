@@ -53,6 +53,19 @@ test('authenticate returns null for a wrong password or unknown user', () => {
   assert.equal(authenticate(db, 'nobody', 'password1'), null);
 });
 
+test('creating a session purges expired ones', () => {
+  const u = createUser(db, { username: 'alice', unit: '#03-07', password: 'password1' });
+  createSession(db, u.id);
+  db.prepare('UPDATE sessions SET expires_at = 0').run();
+  createSession(db, u.id);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM sessions').get().n, 1);
+});
+
+test('non-string signup fields are treated as missing', () => {
+  assert.throws(() => createUser(db, { username: ['alice', 'bob'], unit: '#01-01', password: 'password1' }),
+    { status: 400 });
+});
+
 test('sessions resolve to the user, and stop after destroy or expiry', () => {
   const u = createUser(db, { username: 'alice', unit: '#03-07', password: 'password1' });
   const t1 = createSession(db, u.id);

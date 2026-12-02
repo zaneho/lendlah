@@ -4,7 +4,9 @@ import { AppError } from './errors.js';
 export const MAX_MEMBERS = 10;
 const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
 
-const normalizeUsername = (username) => String(username ?? '').trim().toLowerCase();
+// Form fields sent twice arrive as arrays; treat anything non-string as empty.
+const text = (v) => (typeof v === 'string' ? v : '');
+const normalizeUsername = (username) => text(username).trim().toLowerCase();
 const publicUser = (row) => (row ? { id: row.id, username: row.username, unit: row.unit } : null);
 
 export function hashPassword(password) {
@@ -27,8 +29,8 @@ export function countMembers(db) {
 
 export function createUser(db, { username, unit, password }) {
   const name = normalizeUsername(username);
-  const unitNo = String(unit ?? '').trim();
-  const pw = String(password ?? '');
+  const unitNo = text(unit).trim();
+  const pw = text(password);
 
   if (!/^[a-z0-9_]{3,20}$/.test(name)) throw new AppError(400, 'Username must be 3–20 letters, numbers or _');
   if (pw.length < 8) throw new AppError(400, 'Password must be at least 8 characters');
@@ -46,12 +48,13 @@ export function createUser(db, { username, unit, password }) {
 
 export function authenticate(db, username, password) {
   const row = db.prepare('SELECT * FROM users WHERE username = ?').get(normalizeUsername(username));
-  if (!row || !verifyPassword(password ?? '', row.password_hash)) return null;
+  if (!row || !verifyPassword(text(password), row.password_hash)) return null;
   return publicUser(row);
 }
 
 export function createSession(db, userId) {
   const token = randomBytes(32).toString('hex');
+  db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(Date.now());
   db.prepare('INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)')
     .run(token, userId, Date.now() + SESSION_MS);
   return token;

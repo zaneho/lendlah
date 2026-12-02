@@ -97,6 +97,13 @@ test('item text is trimmed and length-limited', () => {
   assert.equal(createItem(db, alice.id, { title: 'x'.repeat(80) }).description, '');
 });
 
+test('non-string item fields are rejected', () => {
+  assert.throws(() => createItem(db, alice.id, { title: ['Drill', 'Saw'], description: '' }),
+    { status: 400, message: 'Title is required' });
+  assert.throws(() => createItem(db, alice.id, { title: 'Drill', description: ['a', 'b'] }),
+    { status: 400, message: 'Description must be text' });
+});
+
 test('unknown item id gives 404', () => {
   assert.equal(getItem(db, 999), null);
   for (const fn of [

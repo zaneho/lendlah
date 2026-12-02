@@ -20,7 +20,7 @@
        const iBorrowed = item.borrower_id === user.id;
   %>
   <article class="item<%= onLoan ? ' is-lent' : '' %>" data-id="<%= item.id %>">
-    <div class="thumb" aria-hidden="true"><%= item.title.charAt(0).toUpperCase() %></div>
+    <div class="thumb" aria-hidden="true"><%= Array.from(item.title)[0].toUpperCase() %></div>
     <div class="item-body">
       <div class="item-top">
         <h2><%= item.title %></h2>

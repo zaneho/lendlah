@@ -16,8 +16,12 @@ const SELECT_ITEM = `
 const toView = (row) => (row ? { ...row } : null);
 
 function cleanFields({ title, description } = {}) {
-  const t = String(title ?? '').trim();
-  const d = String(description ?? '').trim();
+  // Form fields sent twice arrive as arrays; treat anything non-string as invalid.
+  if (description !== undefined && typeof description !== 'string') {
+    throw new AppError(400, 'Description must be text');
+  }
+  const t = typeof title === 'string' ? title.trim() : '';
+  const d = (description ?? '').trim();
   if (!t) throw new AppError(400, 'Title is required');
   if (t.length > 80) throw new AppError(400, 'Title must be 80 characters or fewer');
   if (d.length > 500) throw new AppError(400, 'Description must be 500 characters or fewer');
@@ -64,6 +68,7 @@ export function deleteItem(db, userId, itemId) {
   mustOwn(item, userId);
   if (item.borrower_id !== null) throw new AppError(409, "Can't delete an item while it's on loan");
   db.prepare('DELETE FROM items WHERE id = ?').run(itemId);
+  return item;
 }
 
 export function borrowItem(db, userId, itemId) {

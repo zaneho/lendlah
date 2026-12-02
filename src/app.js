@@ -39,21 +39,39 @@ export function createApp(db) {
   app.set('views', join(ROOT, 'views'));
   app.disable('x-powered-by');
 
+  // Safe defaults so any page (error pages included) can render.
+  app.use((req, res, next) => {
+    Object.assign(res.locals, { user: null, flash: null, memberCount: 0, maxMembers: MAX_MEMBERS });
+    next();
+  });
+
+  app.use(express.static(join(ROOT, 'public')));
+
   // Who is logged in? Plus a one-shot "flash" message for after redirects.
-  // Runs first so every page (error pages included) has these values.
   app.use((req, res, next) => {
     req.cookies = parseCookies(req.headers.cookie);
     req.user = getSessionUser(db, req.cookies.sid);
     res.locals.user = req.user;
     res.locals.memberCount = countMembers(db);
-    res.locals.maxMembers = MAX_MEMBERS;
     res.locals.flash = req.cookies.flash || null;
     if (req.cookies.flash) res.append('Set-Cookie', cookie('flash', '', 0));
     next();
   });
 
-  app.use(express.static(join(ROOT, 'public')));
+  // Refuse form posts from other sites/ports (login CSRF). Same-origin
+  // browser posts and non-browser clients (no Origin header) pass.
+  app.use((req, res, next) => {
+    const origin = req.headers.origin;
+    if (req.method === 'POST' && origin) {
+      let host = null;
+      try { host = new URL(origin).host; } catch { /* "null" or junk → refuse */ }
+      if (host !== req.headers.host) throw new AppError(403, 'Form posts from other sites are not allowed');
+    }
+    next();
+  });
+
   app.use(express.urlencoded({ extended: false }));
+  app.use((req, res, next) => { req.body ??= {}; next(); });
 
   const flash = (res, msg) => res.append('Set-Cookie', cookie('flash', msg, 60));
   const startSession = (res, userId) =>
@@ -74,6 +92,7 @@ export function createApp(db) {
         values: { username: req.body.username },
       });
     }
+    destroySession(db, req.cookies.sid);
     startSession(res, user.id);
     res.redirect('/');
   });
@@ -148,9 +167,7 @@ export function createApp(db) {
   });
 
   app.post('/items/:id/delete', (req, res) => {
-    const id = itemId(req);
-    const title = getItem(db, id)?.title;
-    deleteItem(db, req.user.id, id);
+    const { title } = deleteItem(db, req.user.id, itemId(req));
     flash(res, `Removed “${title}”`);
     res.redirect('/');
   });

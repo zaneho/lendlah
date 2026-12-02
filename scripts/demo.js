@@ -8,8 +8,6 @@ import { openDb } from '../src/db.js';
 import { createApp } from '../src/app.js';
 import { seed, DEMO_PASSWORD } from './seed.js';
 
-const PORT = 3100;
-const BASE = `http://localhost:${PORT}`;
 const OUT_DIR = 'demo';
 const OUT_FILE = join(OUT_DIR, 'lendlah-demo.webm');
 const SIZE = { width: 1280, height: 720 };
@@ -42,9 +40,12 @@ async function main() {
   const dbPath = join(tmpdir(), `lendlah-demo-${Date.now()}.db`);
   const db = openDb(dbPath);
   seed(db);
-  const server = await new Promise((resolve) => {
-    const s = createApp(db).listen(PORT, () => resolve(s));
+  // Port 0 = any free port, so a busy port can never break the recording.
+  const server = await new Promise((resolve, reject) => {
+    const s = createApp(db).listen(0, () => resolve(s));
+    s.once('error', reject);
   });
+  const BASE = `http://localhost:${server.address().port}`;
 
   mkdirSync(OUT_DIR, { recursive: true });
   const browser = await chromium.launch();

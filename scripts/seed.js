@@ -1,6 +1,5 @@
 // Fills the database with three demo neighbours and a few items.
-// Usage: npm run seed  (wipes and recreates DB_PATH, default data/lendlah.db)
-import { rmSync } from 'node:fs';
+// Usage: npm run seed  (empties and refills DB_PATH, default data/lendlah.db)
 import { pathToFileURL } from 'node:url';
 import { openDb } from '../src/db.js';
 import { createUser } from '../src/auth.js';
@@ -25,11 +24,25 @@ export function seed(db) {
   return { members: 3, items: 6 };
 }
 
+// Empties the tables in place (safe even while `npm start` has the file open,
+// which on Windows blocks deleting it) and then seeds.
+export function resetAndSeed(db) {
+  db.exec('BEGIN');
+  try {
+    db.exec('DELETE FROM sessions; DELETE FROM items; DELETE FROM users;');
+    const counts = seed(db);
+    db.exec('COMMIT');
+    return counts;
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const dbPath = process.env.DB_PATH ?? 'data/lendlah.db';
-  for (const suffix of ['', '-wal', '-shm']) rmSync(dbPath + suffix, { force: true });
   const db = openDb(dbPath);
-  const { members, items } = seed(db);
+  const { members, items } = resetAndSeed(db);
   db.close();
   console.log(`Seeded ${members} members and ${items} items into ${dbPath}`);
 }
