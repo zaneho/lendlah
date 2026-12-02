@@ -89,6 +89,18 @@ test('a return aimed at an earlier loan cannot end a newer one', () => {
   assert.equal(getItem(db, drill.id).borrower_id, bob.id);
 });
 
+test('a stale return by a previous borrower gets 409, not 403', () => {
+  const earlier = borrowItem(db, chen.id, drill.id);
+  returnItem(db, chen.id, drill.id);
+  borrowItem(db, bob.id, drill.id);
+
+  // chen's old page still shows "Return it" for the loan he already ended
+  assert.throws(() => returnItem(db, chen.id, drill.id, {
+    borrowerId: chen.id, borrowedAt: earlier.borrowed_at,
+  }), { status: 409, message: 'This loan already ended' });
+  assert.equal(getItem(db, drill.id).borrower_id, bob.id);
+});
+
 test('cannot delete an item while it is on loan', () => {
   borrowItem(db, bob.id, drill.id);
   assert.throws(() => deleteItem(db, alice.id, drill.id),

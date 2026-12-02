@@ -152,6 +152,16 @@ test('borrow and return over HTTP', async () => {
   assert.ok((await (await get('/', bob)).text()).includes('Available'));
 });
 
+test('a return without loan fields is refused and the loan stays', async () => {
+  const alice = await signup('alice');
+  const bob = await signup('bob');
+  await post('/items', { title: 'Cordless drill', description: '' }, alice);
+  await post('/items/1/borrow', {}, bob);
+
+  assert.equal((await post('/items/1/return', {}, bob)).status, 400);
+  assert.ok((await (await get('/', alice)).text()).includes('Borrowed by bob'));
+});
+
 test('a stale Mark returned cannot end a newer loan', async () => {
   const alice = await signup('alice');
   const bob = await signup('bob');
