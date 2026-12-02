@@ -7,7 +7,7 @@ import {
   createSession, getSessionUser, destroySession,
 } from './auth.js';
 import {
-  listItems, getItem, createItem, updateItem, deleteItem, borrowItem, returnItem,
+  listItems, getItem, createItem, updateItem, deleteItem, borrowItem, returnItem, notOwnerError,
 } from './items.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -92,7 +92,8 @@ export function createApp(db) {
     try {
       action(req, res, id);
     } catch (err) {
-      if (!(err instanceof AppError)) throw err;
+      // Only routine conflicts (400 / 409) become banners; 403 and 404 use the error page.
+      if (!(err instanceof AppError) || (err.status !== 400 && err.status !== 409)) throw err;
       flash(res, err.message, 'error');
       res.redirect('/');
     }
@@ -173,7 +174,7 @@ export function createApp(db) {
   app.get('/items/:id/edit', (req, res) => {
     const item = getItem(db, itemId(req));
     if (!item) throw new AppError(404, 'Item not found');
-    if (item.owner_id !== req.user.id) throw new AppError(403, 'Only the owner can change this item');
+    if (item.owner_id !== req.user.id) throw notOwnerError();
     res.render('item-form', { item, error: null, values: item });
   });
 

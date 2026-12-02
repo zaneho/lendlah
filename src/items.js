@@ -34,11 +34,14 @@ function mustGet(db, id) {
   return item;
 }
 
+export const OWNER_ONLY_HINT =
+  'Everyone in the group can see every item, but only the person who listed it can change it.';
+
+export const notOwnerError = () =>
+  new AppError(403, 'Only the owner can change this item', OWNER_ONLY_HINT);
+
 function mustOwn(item, userId) {
-  if (item.owner_id !== userId) {
-    throw new AppError(403, 'Only the owner can change this item',
-      'Everyone in the group can see every item, but only the person who listed it can change it.');
-  }
+  if (item.owner_id !== userId) throw notOwnerError();
 }
 
 export function listItems(db) {
@@ -92,10 +95,10 @@ export function borrowItem(db, userId, itemId) {
 
 export function returnItem(db, userId, itemId) {
   const item = mustGet(db, itemId);
-  if (item.borrower_id === null) return item; // already returned: a repeat is a no-op success
   if (userId !== item.borrower_id && userId !== item.owner_id) {
     throw new AppError(403, 'Only the borrower or owner can return this item');
   }
+  if (item.borrower_id === null) return item; // already returned: a repeat is a no-op success
   db.prepare('UPDATE items SET borrower_id = NULL, borrowed_at = NULL WHERE id = ?').run(itemId);
   return getItem(db, itemId);
 }

@@ -54,12 +54,13 @@ test('a repeated borrow or return by the same person redirects quietly', async (
   }
   assert.ok((await (await get('/', bob)).text()).includes('Borrowed by bob'));
 
-  for (let i = 0; i < 2; i++) {
-    const res = await post('/items/1/return', {}, bob);
-    assert.equal(res.status, 302, 'repeat return should redirect');
-    assert.equal(res.headers.get('location'), '/');
-  }
+  // The first Return succeeds. A second one from the same person is no longer
+  // the borrower, so it is refused like any other non-borrower's Return (403).
+  const first = await post('/items/1/return', {}, bob);
+  assert.equal(first.status, 302);
+  assert.doesNotMatch(first.headers.get('set-cookie') ?? '', /flash_kind=error/);
   assert.ok((await (await get('/', bob)).text()).includes('Available'));
+  assert.equal((await post('/items/1/return', {}, bob)).status, 403);
 });
 
 test('a conflicting board action redirects to the board with an error flash', async () => {
@@ -106,4 +107,50 @@ test('a cross-site 403 does not claim the item is owner-only', async () => {
   assert.ok(html.includes('Form posts from other sites are not allowed'));
   assert.ok(!html.includes('only the person who listed it'), 'no ownership hint on a cross-site 403');
   assert.ok(html.includes('href="/login"'), 'logged-out visitors are offered login');
+});
+
+const OWNER_HINT = 'Everyone in the group can see every item, but only the person who listed it can change it.';
+
+test('a non-owner opening the edit page gets the ownership explanation', async () => {
+  const alice = await signup('alice');
+  const bob = await signup('bob');
+  await post('/items', { title: 'Cordless drill', description: '' }, alice);
+
+  const res = await get('/items/1/edit', bob);
+  assert.equal(res.status, 403);
+  assert.ok((await res.text()).includes(OWNER_HINT));
+});
+
+test('board banners use role=alert for errors and role=status for normal flashes', async () => {
+  const alice = await signup('alice');
+  const bob = await signup('bob');
+  await post('/items', { title: 'Cordless drill', description: '' }, alice);
+
+  const errHtml = await (await get('/', `${bob}; flash=Nope; flash_kind=error`)).text();
+  assert.match(errHtml, /class="flash flash-error" role="alert"/);
+
+  const okHtml = await (await get('/', `${bob}; flash=Yay`)).text();
+  assert.match(okHtml, /class="flash" role="status"/);
+});
+
+test('a non-owner delete is a plain 403, not a board banner', async () => {
+  const alice = await signup('alice');
+  const bob = await signup('bob');
+  await post('/items', { title: 'Cordless drill', description: '' }, alice);
+
+  const res = await post('/items/1/delete', {}, bob);
+  assert.equal(res.status, 403);
+  assert.ok((await res.text()).includes('Only the owner can change this item'));
+});
+
+test('a third member cannot "return" an available item', async () => {
+  const alice = await signup('alice');
+  const bob = await signup('bob');
+  const chen = await signup('chen');
+  await post('/items', { title: 'Cordless drill', description: '' }, alice);
+
+  const res = await post('/items/1/return', {}, chen);
+  assert.equal(res.status, 403);
+  assert.ok((await res.text()).includes('Only the borrower or owner can return this item'));
+  assert.ok((await (await get('/', bob)).text()).includes('Available'));
 });

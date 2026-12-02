@@ -47,7 +47,7 @@ Demo logins (test data from `scripts/seed.js`):
 npm test
 ```
 
-There are 48 tests, using `node:test`. They cover:
+There are 53 tests, using `node:test`. They cover:
 - signup and login, including the 10-member cap and usernames that differ only in case
 - sessions
 - the owner-only rule, tested directly and over HTTP

@@ -62,6 +62,12 @@ test('second borrow of an item on loan is refused and keeps the borrower', () =>
   assert.equal(getItem(db, drill.id).borrower_username, 'bob');
 });
 
+test('a third member cannot return an available item', () => {
+  assert.throws(() => returnItem(db, chen.id, drill.id),
+    { status: 403, message: 'Only the borrower or owner can return this item' });
+  assert.equal(getItem(db, drill.id).borrower_id, null);
+});
+
 test('borrowing an item you already have is a no-op success', () => {
   const first = borrowItem(db, bob.id, drill.id);
   const again = borrowItem(db, bob.id, drill.id);
@@ -77,7 +83,8 @@ test('borrower or owner can return; anyone else cannot', () => {
   const back = returnItem(db, bob.id, drill.id);
   assert.equal(back.borrower_id, null);
   assert.equal(back.borrowed_at, null);
-  assert.equal(returnItem(db, bob.id, drill.id).borrower_id, null, 'repeat return is a no-op success');
+  assert.equal(returnItem(db, alice.id, drill.id).borrower_id, null, 'owner repeat return is a no-op success');
+  assert.equal(returnItem(db, alice.id, drill.id).borrower_id, null, 'and stays a no-op');
 
   borrowItem(db, chen.id, drill.id);
   assert.equal(returnItem(db, alice.id, drill.id).borrower_id, null);

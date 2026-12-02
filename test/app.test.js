@@ -89,11 +89,7 @@ test('non-owner gets 403 on edit/delete over HTTP', async () => {
   const upd = await post('/items/1', { title: 'Mine now', description: '' }, bob);
   assert.equal(upd.status, 403);
   assert.ok((await upd.text()).includes('Only the owner can change this item'));
-  // Board actions send routine refusals back to the board with an error banner.
-  const delRes = await post('/items/1/delete', {}, bob);
-  assert.equal(delRes.status, 302);
-  assert.equal(delRes.headers.get('location'), '/');
-  assert.match(delRes.headers.get('set-cookie'), /flash_kind=error/);
+  assert.equal((await post('/items/1/delete', {}, bob)).status, 403);
 
   const html = await (await get('/', alice)).text();
   assert.ok(html.includes('Cordless drill'));
