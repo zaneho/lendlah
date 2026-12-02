@@ -85,12 +85,20 @@ export function borrowItem(db, userId, itemId) {
   return getItem(db, itemId);
 }
 
-export function returnItem(db, userId, itemId) {
+// `loan` names the loan being ended ({ borrowerId, borrowedAt }), so a return
+// sent from an out-of-date page can't end someone else's newer loan.
+// Without it, the return applies to whichever loan is current.
+export function returnItem(db, userId, itemId, loan) {
   const item = mustGet(db, itemId);
   if (item.borrower_id === null) throw new AppError(409, "This item isn't on loan");
   if (userId !== item.borrower_id && userId !== item.owner_id) {
     throw new AppError(403, 'Only the borrower or owner can return this item');
   }
-  db.prepare('UPDATE items SET borrower_id = NULL, borrowed_at = NULL WHERE id = ?').run(itemId);
+  const expected = loan ?? { borrowerId: item.borrower_id, borrowedAt: item.borrowed_at };
+  const { changes } = db.prepare(`
+    UPDATE items SET borrower_id = NULL, borrowed_at = NULL
+    WHERE id = ? AND borrower_id = ? AND borrowed_at = ?`)
+    .run(itemId, expected.borrowerId, expected.borrowedAt);
+  if (changes === 0) throw new AppError(409, 'This loan already ended');
   return getItem(db, itemId);
 }

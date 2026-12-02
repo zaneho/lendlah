@@ -129,6 +129,14 @@ test('board shows only allowed buttons', async () => {
   assert.ok(!aliceHtml.includes('action="/items/1/borrow"'));
 });
 
+// The return form carries the loan it ends (borrower + start time) as hidden fields.
+function loanFrom(html) {
+  const borrower_id = /name="borrower_id" value="(\d+)"/.exec(html)?.[1];
+  const borrowed_at = /name="borrowed_at" value="(\d+)"/.exec(html)?.[1];
+  assert.ok(borrower_id && borrowed_at, 'return form names the loan');
+  return { borrower_id, borrowed_at };
+}
+
 test('borrow and return over HTTP', async () => {
   const alice = await signup('alice');
   const bob = await signup('bob');
@@ -140,8 +148,24 @@ test('borrow and return over HTTP', async () => {
   assert.ok(!lent.includes('action="/items/1/delete"'), 'delete hidden while on loan');
   assert.ok(lent.includes('action="/items/1/return"'), 'owner can mark returned');
 
-  assert.equal((await post('/items/1/return', {}, bob)).status, 302);
+  assert.equal((await post('/items/1/return', loanFrom(lent), bob)).status, 302);
   assert.ok((await (await get('/', bob)).text()).includes('Available'));
+});
+
+test('a stale Mark returned cannot end a newer loan', async () => {
+  const alice = await signup('alice');
+  const bob = await signup('bob');
+  const chen = await signup('chen');
+  await post('/items', { title: 'Cordless drill', description: '' }, alice);
+
+  await post('/items/1/borrow', {}, chen);
+  const staleBoard = await (await get('/', alice)).text(); // alice's page, left open
+  await post('/items/1/return', loanFrom(await (await get('/', chen)).text()), chen);
+  assert.equal((await post('/items/1/borrow', {}, bob)).status, 302);
+
+  const res = await post('/items/1/return', loanFrom(staleBoard), alice);
+  assert.equal(res.status, 409);
+  assert.ok((await (await get('/', alice)).text()).includes('Borrowed by bob'));
 });
 
 test('bad item ids give 404', async () => {

@@ -77,6 +77,18 @@ test('borrower or owner can return; anyone else cannot', () => {
   assert.equal(returnItem(db, alice.id, drill.id).borrower_id, null);
 });
 
+test('a return aimed at an earlier loan cannot end a newer one', () => {
+  const earlier = borrowItem(db, chen.id, drill.id);
+  returnItem(db, chen.id, drill.id);
+  borrowItem(db, bob.id, drill.id);
+
+  // alice's board was still showing chen's loan when she clicked "Mark returned"
+  assert.throws(() => returnItem(db, alice.id, drill.id, {
+    borrowerId: chen.id, borrowedAt: earlier.borrowed_at,
+  }), { status: 409, message: 'This loan already ended' });
+  assert.equal(getItem(db, drill.id).borrower_id, bob.id);
+});
+
 test('cannot delete an item while it is on loan', () => {
   borrowItem(db, bob.id, drill.id);
   assert.throws(() => deleteItem(db, alice.id, drill.id),
