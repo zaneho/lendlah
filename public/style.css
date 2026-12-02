@@ -102,8 +102,8 @@ h2 { font-size: 1.05rem; margin: 0; }
 }
 .item.is-lent .thumb { background: var(--lent-bg); color: var(--lent-fg); }
 .item-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .35rem; }
-.item-top { display: flex; justify-content: space-between; align-items: flex-start; gap: .5rem; }
-.item-top h2 { overflow-wrap: anywhere; }
+.item-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: .25rem .5rem; }
+.item-top h2 { overflow-wrap: break-word; min-width: 0; }
 .desc { margin: 0; color: var(--muted); font-size: .92rem; overflow-wrap: anywhere; }
 .owner { margin: 0; font-size: .88rem; color: var(--muted); }
 .actions { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: auto; padding-top: .4rem; }
