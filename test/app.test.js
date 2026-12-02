@@ -88,6 +88,11 @@ test('the invite code is checked before anything else on signup', async () => {
   assert.equal(res.status, 403);
 });
 
+test('a pasted invite code with stray whitespace still works', async () => {
+  const res = await post('/signup', { username: 'alice', unit: '#01-01', password: 'password1', invite: ` ${INVITE}\n` });
+  assert.equal(res.status, 302);
+});
+
 test('signup page asks for the invite code and does not echo it back', async () => {
   const page = await (await get('/signup')).text();
   assert.ok(page.includes('name="invite"'));

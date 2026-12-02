@@ -11,11 +11,22 @@ const text = (v) => (typeof v === 'string' ? v : '');
 const normalizeUsername = (username) => text(username).trim().toLowerCase();
 const publicUser = (row) => (row ? { id: row.id, username: row.username, unit: row.unit } : null);
 
+// Stray spaces or a newline from a pasted code are ignored on both sides.
 // Compare digests so the check is constant-time and length-independent.
 export function inviteMatches(expected, given) {
-  const a = createHash('sha256').update(String(expected)).digest();
-  const b = createHash('sha256').update(text(given)).digest();
+  const a = createHash('sha256').update(String(expected).trim()).digest();
+  const b = createHash('sha256').update(text(given).trim()).digest();
   return timingSafeEqual(a, b);
+}
+
+// Reads INVITE_CODE. Production must set it; elsewhere the documented dev code is the fallback.
+export function resolveInviteCode(env) {
+  const code = typeof env.INVITE_CODE === 'string' ? env.INVITE_CODE.trim() : '';
+  if (code) return code;
+  if (env.NODE_ENV === 'production') {
+    throw new Error('INVITE_CODE must be set when NODE_ENV=production (refusing to fall back to the public dev code)');
+  }
+  return DEV_INVITE_CODE;
 }
 
 export function hashPassword(password) {

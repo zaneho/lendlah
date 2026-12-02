@@ -39,7 +39,8 @@ npm start        # http://localhost:3000
 Signup is refused unless the form's **Invite code** matches the server's `INVITE_CODE` environment variable. The check is constant-time, and the code is never shown back on the page.
 
 - **Local dev and workshops:** if `INVITE_CODE` is not set, the server uses the documented dev code `lendlah-dev` and prints a warning at startup. `npm start` still works with no setup.
-- **Anywhere people outside the workshop can reach it:** set your own code first, for example `INVITE_CODE=some-long-secret npm start` (PowerShell: `$env:INVITE_CODE="some-long-secret"; npm start`).
+- **Production:** with `NODE_ENV=production`, the server refuses to start unless `INVITE_CODE` is set. It never falls back to the public dev code. Set your own code first, for example `INVITE_CODE=some-long-secret NODE_ENV=production npm start` (PowerShell: `$env:INVITE_CODE="some-long-secret"; $env:NODE_ENV="production"; npm start`).
+- Leading and trailing spaces in `INVITE_CODE` and in the form are ignored, so a pasted code still works.
 - Existing members log in as before. The code only gates new signups. The seed script creates members directly and doesn't need it.
 
 Demo logins (test data from `scripts/seed.js`):
@@ -56,7 +57,7 @@ Demo logins (test data from `scripts/seed.js`):
 npm test
 ```
 
-There are 43 tests, using `node:test`. They cover:
+There are 50 tests, using `node:test`. They cover:
 - signup and login, including the invite code, the 10-member cap and usernames that differ only in case
 - sessions
 - the owner-only rule, tested directly and over HTTP
