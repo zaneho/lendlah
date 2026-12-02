@@ -54,7 +54,11 @@ export function createApp(db) {
     res.locals.user = req.user;
     res.locals.memberCount = countMembers(db);
     res.locals.flash = req.cookies.flash || null;
-    if (req.cookies.flash) res.append('Set-Cookie', cookie('flash', '', 0));
+    res.locals.flashKind = req.cookies.flash_kind === 'error' ? 'error' : 'ok';
+    if (req.cookies.flash) {
+      res.append('Set-Cookie', cookie('flash', '', 0));
+      res.append('Set-Cookie', cookie('flash_kind', '', 0));
+    }
     next();
   });
 
@@ -65,7 +69,10 @@ export function createApp(db) {
     if (req.method === 'POST' && origin) {
       let host = null;
       try { host = new URL(origin).host; } catch { /* "null" or junk → refuse */ }
-      if (host !== req.headers.host) throw new AppError(403, 'Form posts from other sites are not allowed');
+      if (host !== req.headers.host) {
+        throw new AppError(403, 'Form posts from other sites are not allowed',
+          'Open LendLah directly in your browser and try again.');
+      }
     }
     next();
   });
@@ -73,7 +80,23 @@ export function createApp(db) {
   app.use(express.urlencoded({ extended: false }));
   app.use((req, res, next) => { req.body ??= {}; next(); });
 
-  const flash = (res, msg) => res.append('Set-Cookie', cookie('flash', msg, 60));
+  const flash = (res, msg, kind = 'ok') => {
+    res.append('Set-Cookie', cookie('flash', msg, 60));
+    if (kind === 'error') res.append('Set-Cookie', cookie('flash_kind', 'error', 60));
+  };
+  // Board actions that hit a routine conflict (already borrowed, not yours, on loan...)
+  // go back to the board with an error banner instead of a full-page error.
+  // A malformed item id is still a plain 404, so it is parsed outside the try.
+  const boardAction = (action) => (req, res) => {
+    const id = itemId(req);
+    try {
+      action(req, res, id);
+    } catch (err) {
+      if (!(err instanceof AppError)) throw err;
+      flash(res, err.message, 'error');
+      res.redirect('/');
+    }
+  };
   const startSession = (res, userId) =>
     res.append('Set-Cookie', cookie('sid', createSession(db, userId), COOKIE_MAX_AGE));
 
@@ -166,23 +189,23 @@ export function createApp(db) {
     }
   });
 
-  app.post('/items/:id/delete', (req, res) => {
-    const { title } = deleteItem(db, req.user.id, itemId(req));
+  app.post('/items/:id/delete', boardAction((req, res, id) => {
+    const { title } = deleteItem(db, req.user.id, id);
     flash(res, `Removed “${title}”`);
     res.redirect('/');
-  });
+  }));
 
-  app.post('/items/:id/borrow', (req, res) => {
-    const item = borrowItem(db, req.user.id, itemId(req));
+  app.post('/items/:id/borrow', boardAction((req, res, id) => {
+    const item = borrowItem(db, req.user.id, id);
     flash(res, `You borrowed “${item.title}”. Collect it from ${item.owner_username} at ${item.owner_unit}.`);
     res.redirect('/');
-  });
+  }));
 
-  app.post('/items/:id/return', (req, res) => {
-    const item = returnItem(db, req.user.id, itemId(req));
+  app.post('/items/:id/return', boardAction((req, res, id) => {
+    const item = returnItem(db, req.user.id, id);
     flash(res, `“${item.title}” is back and available again`);
     res.redirect('/');
-  });
+  }));
 
   // ---------- Errors ----------
 
@@ -193,7 +216,7 @@ export function createApp(db) {
   // eslint-disable-next-line no-unused-vars
   app.use((err, req, res, next) => {
     if (err instanceof AppError) {
-      return res.status(err.status).render('error', { status: err.status, message: err.message });
+      return res.status(err.status).render('error', { status: err.status, message: err.message, hint: err.hint });
     }
     // Express/body-parser client errors (bad URL encoding, body too large, ...).
     const status = err.status ?? err.statusCode;

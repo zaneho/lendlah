@@ -35,7 +35,10 @@ function mustGet(db, id) {
 }
 
 function mustOwn(item, userId) {
-  if (item.owner_id !== userId) throw new AppError(403, 'Only the owner can change this item');
+  if (item.owner_id !== userId) {
+    throw new AppError(403, 'Only the owner can change this item',
+      'Everyone in the group can see every item, but only the person who listed it can change it.');
+  }
 }
 
 export function listItems(db) {
@@ -79,6 +82,8 @@ export function borrowItem(db, userId, itemId) {
     .run(userId, Date.now(), itemId, userId);
   if (changes === 0) {
     const item = mustGet(db, itemId);
+    // A double-click or retry: the borrow already happened, so treat it as success.
+    if (item.borrower_id === userId) return item;
     if (item.owner_id === userId) throw new AppError(400, "You can't borrow your own item");
     throw new AppError(409, `Already borrowed by ${item.borrower_username}`);
   }
@@ -87,7 +92,7 @@ export function borrowItem(db, userId, itemId) {
 
 export function returnItem(db, userId, itemId) {
   const item = mustGet(db, itemId);
-  if (item.borrower_id === null) throw new AppError(409, "This item isn't on loan");
+  if (item.borrower_id === null) return item; // already returned: a repeat is a no-op success
   if (userId !== item.borrower_id && userId !== item.owner_id) {
     throw new AppError(403, 'Only the borrower or owner can return this item');
   }

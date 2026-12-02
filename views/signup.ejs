@@ -2,22 +2,27 @@
 <section class="auth">
   <div class="auth-card">
     <h1>Join your block</h1>
-    <p class="muted"><%= memberCount %> of <%= maxMembers %> spots taken. Your unit number tells neighbours where to collect things.</p>
-    <% if (error) { %><p class="error" role="alert"><%= error %></p><% } %>
-    <form method="post" action="/signup" class="form">
-      <label>Username
-        <input name="username" autocomplete="username" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_]{3,20}" value="<%= values.username || '' %>" autofocus>
-        <span class="hint">3–20 letters, numbers or _</span>
-      </label>
-      <label>Unit number
-        <input name="unit" required maxlength="12" placeholder="#05-12" value="<%= values.unit || '' %>">
-      </label>
-      <label>Password
-        <input name="password" type="password" autocomplete="new-password" required minlength="8">
-        <span class="hint">At least 8 characters</span>
-      </label>
-      <button class="btn btn-primary" type="submit">Create account</button>
-    </form>
+    <% if (memberCount >= maxMembers) { %>
+      <p class="muted"><%= memberCount %> of <%= maxMembers %> spots taken, so the group is full and new accounts can't be created right now. Ask a neighbour who's already in to let you know if a spot opens up.</p>
+      <% if (error) { %><p class="error" role="alert"><%= error %></p><% } %>
+    <% } else { %>
+      <p class="muted"><%= memberCount %> of <%= maxMembers %> spots taken. Your unit number tells neighbours where to collect things.</p>
+      <% if (error) { %><p class="error" role="alert"><%= error %></p><% } %>
+      <form method="post" action="/signup" class="form">
+        <label>Username
+          <input name="username" autocomplete="username" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_]{3,20}" value="<%= values.username || '' %>" autofocus>
+          <span class="hint">3–20 letters, numbers or _</span>
+        </label>
+        <label>Unit number
+          <input name="unit" required maxlength="12" placeholder="#05-12" value="<%= values.unit || '' %>">
+        </label>
+        <label>Password
+          <input name="password" type="password" autocomplete="new-password" required minlength="8">
+          <span class="hint">At least 8 characters</span>
+        </label>
+        <button class="btn btn-primary" type="submit">Create account</button>
+      </form>
+    <% } %>
     <p class="muted small">Already a member? <a href="/login">Log in</a></p>
   </div>
 </section>
