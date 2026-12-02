@@ -1,13 +1,22 @@
-import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { AppError } from './errors.js';
 
 export const MAX_MEMBERS = 10;
+// Used when INVITE_CODE is not set. Fine for local dev and workshops; set your own before sharing a server.
+export const DEV_INVITE_CODE = 'lendlah-dev';
 const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
 
 // Form fields sent twice arrive as arrays; treat anything non-string as empty.
 const text = (v) => (typeof v === 'string' ? v : '');
 const normalizeUsername = (username) => text(username).trim().toLowerCase();
 const publicUser = (row) => (row ? { id: row.id, username: row.username, unit: row.unit } : null);
+
+// Compare digests so the check is constant-time and length-independent.
+export function inviteMatches(expected, given) {
+  const a = createHash('sha256').update(String(expected)).digest();
+  const b = createHash('sha256').update(text(given)).digest();
+  return timingSafeEqual(a, b);
+}
 
 export function hashPassword(password) {
   const salt = randomBytes(16);
