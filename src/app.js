@@ -17,7 +17,9 @@ function parseCookies(header = '') {
   const out = {};
   for (const part of header.split(';')) {
     const i = part.indexOf('=');
-    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+    if (i <= 0) continue;
+    const raw = part.slice(i + 1).trim();
+    try { out[part.slice(0, i).trim()] = decodeURIComponent(raw); } catch { /* skip malformed cookie */ }
   }
   return out;
 }
@@ -37,10 +39,8 @@ export function createApp(db) {
   app.set('views', join(ROOT, 'views'));
   app.disable('x-powered-by');
 
-  app.use(express.static(join(ROOT, 'public')));
-  app.use(express.urlencoded({ extended: false }));
-
   // Who is logged in? Plus a one-shot "flash" message for after redirects.
+  // Runs first so every page (error pages included) has these values.
   app.use((req, res, next) => {
     req.cookies = parseCookies(req.headers.cookie);
     req.user = getSessionUser(db, req.cookies.sid);
@@ -51,6 +51,9 @@ export function createApp(db) {
     if (req.cookies.flash) res.append('Set-Cookie', cookie('flash', '', 0));
     next();
   });
+
+  app.use(express.static(join(ROOT, 'public')));
+  app.use(express.urlencoded({ extended: false }));
 
   const flash = (res, msg) => res.append('Set-Cookie', cookie('flash', msg, 60));
   const startSession = (res, userId) =>
@@ -174,6 +177,12 @@ export function createApp(db) {
   app.use((err, req, res, next) => {
     if (err instanceof AppError) {
       return res.status(err.status).render('error', { status: err.status, message: err.message });
+    }
+    // Express/body-parser client errors (bad URL encoding, body too large, ...).
+    const status = err.status ?? err.statusCode;
+    if (status >= 400 && status < 500) {
+      const message = status === 413 ? 'That form was too big to send' : 'That request looked malformed';
+      return res.status(status).render('error', { status, message });
     }
     console.error(err);
     res.status(500).render('error', { status: 500, message: 'Something went wrong' });

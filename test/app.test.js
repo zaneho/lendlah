@@ -159,6 +159,28 @@ test('item text is HTML-escaped', async () => {
   assert.ok(!html.includes('<script>alert(1)'));
 });
 
+test('a malformed cookie is ignored instead of crashing', async () => {
+  const login = await get('/login', 'x=%');
+  assert.equal(login.status, 200);
+  const board = await get('/', 'x=%; flash=%E0');
+  assert.equal(board.status, 302);
+  assert.equal(board.headers.get('location'), '/login');
+});
+
+test('oversized form bodies get a clean 413, not a stack trace', async () => {
+  const alice = await signup('alice');
+  const res = await post('/items', { title: 'x', description: 'y'.repeat(200_000) }, alice);
+  assert.equal(res.status, 413);
+  const html = await res.text();
+  assert.ok(html.includes('LendLah'));
+  assert.ok(!/node_modules|\.js:\d+/.test(html), 'no stack trace in the page');
+});
+
+test('a malformed percent path is a 400, not a 500', async () => {
+  const alice = await signup('alice');
+  assert.equal((await get('/items/%E0/edit', alice)).status, 400);
+});
+
 test('logout ends the session', async () => {
   const alice = await signup('alice');
   const out = await post('/logout', {}, alice);
