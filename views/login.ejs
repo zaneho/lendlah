@@ -13,7 +13,11 @@
       </label>
       <button class="btn btn-primary" type="submit">Log in</button>
     </form>
-    <p class="muted small">New to the block? <a href="/signup">Create an account</a> (<%= maxMembers - memberCount %> of <%= maxMembers %> spots left)</p>
+    <% if (memberCount < maxMembers) { %>
+      <p class="muted small">New to the block? <a href="/signup">Create an account</a> (<%= maxMembers - memberCount %> of <%= maxMembers %> spots left)</p>
+    <% } else { %>
+      <p class="muted small">New to the block? The group is full (<%= maxMembers %> of <%= maxMembers %> members). Ask a neighbour who's already in to let you know if a spot opens up.</p>
+    <% } %>
   </div>
 </section>
 <%- include('layout-bottom') %>

@@ -22,5 +22,5 @@
 </header>
 <main class="page">
 <% if (flash) { %>
-  <div class="flash" role="status"><%= flash %></div>
+  <div class="flash<%= flashKind === 'error' ? ' flash-error' : '' %>" role="<%= flashKind === 'error' ? 'alert' : 'status' %>"><%= flash %></div>
 <% } %>

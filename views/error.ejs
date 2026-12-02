@@ -3,10 +3,14 @@
   <div class="auth-card error-card">
     <p class="status"><%= status %></p>
     <h1><%= message %></h1>
-    <% if (status === 403) { %>
-      <p class="muted">Everyone in the group can see every item, but only the person who listed it can change it.</p>
+    <% if (locals.hint) { %>
+      <p class="muted"><%= hint %></p>
     <% } %>
-    <a class="btn btn-primary" href="/">Back to board</a>
+    <% if (user) { %>
+      <a class="btn btn-primary" href="/">Back to board</a>
+    <% } else { %>
+      <a class="btn btn-primary" href="/login">Log in</a>
+    <% } %>
   </div>
 </section>
 <%- include('layout-bottom') %>

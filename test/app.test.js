@@ -193,7 +193,11 @@ test('a return without loan fields is refused and the loan stays', async () => {
   await post('/items', { title: 'Cordless drill', description: '' }, alice);
   await post('/items/1/borrow', {}, bob);
 
-  assert.equal((await post('/items/1/return', {}, bob)).status, 400);
+  // A board action: the missing fields come back as a banner asking for a refresh.
+  const res = await post('/items/1/return', {}, bob);
+  assert.equal(res.status, 302);
+  assert.match(res.headers.get('set-cookie'), /flash=Refresh%20the%20board/);
+  assert.match(res.headers.get('set-cookie'), /flash_kind=error/);
   assert.ok((await (await get('/', alice)).text()).includes('Borrowed by bob'));
 });
 
@@ -209,7 +213,8 @@ test('a stale Mark returned cannot end a newer loan', async () => {
   assert.equal((await post('/items/1/borrow', {}, bob)).status, 302);
 
   const res = await post('/items/1/return', loanFrom(staleBoard), alice);
-  assert.equal(res.status, 409);
+  assert.equal(res.status, 302);
+  assert.match(res.headers.get('set-cookie'), /flash_kind=error/);
   assert.ok((await (await get('/', alice)).text()).includes('Borrowed by bob'));
 });
 

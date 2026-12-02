@@ -62,6 +62,19 @@ test('second borrow of an item on loan is refused and keeps the borrower', () =>
   assert.equal(getItem(db, drill.id).borrower_username, 'bob');
 });
 
+test('returning an item that is not on loan is a 409 for everyone, including a third member', () => {
+  assert.throws(() => returnItem(db, chen.id, drill.id),
+    { status: 409, message: 'This item is already back and available' });
+  assert.equal(getItem(db, drill.id).borrower_id, null);
+});
+
+test('borrowing an item you already have is a no-op success', () => {
+  const first = borrowItem(db, bob.id, drill.id);
+  const again = borrowItem(db, bob.id, drill.id);
+  assert.equal(again.borrower_id, bob.id);
+  assert.equal(again.borrowed_at, first.borrowed_at);
+});
+
 test('borrower or owner can return; anyone else cannot', () => {
   borrowItem(db, bob.id, drill.id);
   assert.throws(() => returnItem(db, chen.id, drill.id),
@@ -70,8 +83,8 @@ test('borrower or owner can return; anyone else cannot', () => {
   const back = returnItem(db, bob.id, drill.id);
   assert.equal(back.borrower_id, null);
   assert.equal(back.borrowed_at, null);
-  assert.throws(() => returnItem(db, bob.id, drill.id),
-    { status: 409, message: "This item isn't on loan" });
+  assert.throws(() => returnItem(db, alice.id, drill.id),
+    { status: 409, message: 'This item is already back and available' });
 
   borrowItem(db, chen.id, drill.id);
   assert.equal(returnItem(db, alice.id, drill.id).borrower_id, null);

@@ -34,8 +34,14 @@ function mustGet(db, id) {
   return item;
 }
 
+export const OWNER_ONLY_HINT =
+  'Everyone in the group can see every item, but only the person who listed it can change it.';
+
+export const notOwnerError = () =>
+  new AppError(403, 'Only the owner can change this item', OWNER_ONLY_HINT);
+
 function mustOwn(item, userId) {
-  if (item.owner_id !== userId) throw new AppError(403, 'Only the owner can change this item');
+  if (item.owner_id !== userId) throw notOwnerError();
 }
 
 export function listItems(db) {
@@ -79,6 +85,8 @@ export function borrowItem(db, userId, itemId) {
     .run(userId, Date.now(), itemId, userId);
   if (changes === 0) {
     const item = mustGet(db, itemId);
+    // A double-click or retry: the borrow already happened, so treat it as success.
+    if (item.borrower_id === userId) return item;
     if (item.owner_id === userId) throw new AppError(400, "You can't borrow your own item");
     throw new AppError(409, `Already borrowed by ${item.borrower_username}`);
   }
@@ -92,7 +100,9 @@ export function borrowItem(db, userId, itemId) {
 // user re-borrowing within the same millisecond would look like the same loan.
 export function returnItem(db, userId, itemId, loan) {
   const item = mustGet(db, itemId);
-  if (item.borrower_id === null) throw new AppError(409, "This item isn't on loan");
+  // Not on loan: a repeat (double-click) or a stale board. Refuse for everyone with a
+  // 409, which the board shows as a gentle banner; nothing changes.
+  if (item.borrower_id === null) throw new AppError(409, 'This item is already back and available');
   const expected = loan ?? { borrowerId: item.borrower_id, borrowedAt: item.borrowed_at };
   // Check the loan before the permission rule: a stale request from the previous
   // borrower is a stale loan (409), not a permission problem (403).
