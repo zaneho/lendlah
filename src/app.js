@@ -179,7 +179,14 @@ export function createApp(db) {
   });
 
   app.post('/items/:id/return', (req, res) => {
-    const item = returnItem(db, req.user.id, itemId(req));
+    // The form names the loan it ends; a return without it can't say which loan.
+    const borrowerId = req.body.borrower_id;
+    const borrowedAt = req.body.borrowed_at;
+    if (!/^\d+$/.test(borrowerId ?? '') || !/^\d+$/.test(borrowedAt ?? '')) {
+      throw new AppError(400, 'Refresh the board and try again');
+    }
+    const loan = { borrowerId: Number(borrowerId), borrowedAt: Number(borrowedAt) };
+    const item = returnItem(db, req.user.id, itemId(req), loan);
     flash(res, `“${item.title}” is back and available again`);
     res.redirect('/');
   });

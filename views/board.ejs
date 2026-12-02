@@ -40,7 +40,11 @@
           <form method="post" action="/items/<%= item.id %>/borrow"><button class="btn btn-primary btn-sm" type="submit">Borrow</button></form>
         <% } %>
         <% if (onLoan && (iBorrowed || mine)) { %>
-          <form method="post" action="/items/<%= item.id %>/return"><button class="btn btn-sm" type="submit"><%= iBorrowed ? 'Return it' : 'Mark returned' %></button></form>
+          <form method="post" action="/items/<%= item.id %>/return"<% if (!iBorrowed) { %> onsubmit="return confirm('Mark this item as returned?')"<% } %>>
+            <input type="hidden" name="borrower_id" value="<%= item.borrower_id %>">
+            <input type="hidden" name="borrowed_at" value="<%= item.borrowed_at %>">
+            <button class="btn btn-sm" type="submit"><%= iBorrowed ? 'Return it' : 'Mark returned' %></button>
+          </form>
         <% } %>
         <% if (mine) { %>
           <a class="btn btn-ghost btn-sm" href="/items/<%= item.id %>/edit">Edit</a>
