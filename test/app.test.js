@@ -1,0 +1,170 @@
+import { test, beforeEach, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { openDb } from '../src/db.js';
+import { createApp } from '../src/app.js';
+
+let server, base;
+
+beforeEach(async () => {
+  const app = createApp(openDb(':memory:'));
+  await new Promise((resolve) => { server = app.listen(0, resolve); });
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+afterEach(() => new Promise((resolve) => server.close(resolve)));
+
+function post(path, form, cookie) {
+  return fetch(base + path, {
+    method: 'POST',
+    redirect: 'manual',
+    headers: { 'content-type': 'application/x-www-form-urlencoded', ...(cookie ? { cookie } : {}) },
+    body: new URLSearchParams(form).toString(),
+  });
+}
+const get = (path, cookie) => fetch(base + path, { redirect: 'manual', headers: cookie ? { cookie } : {} });
+
+function sidFrom(res) {
+  const m = /sid=([0-9a-f]+)/.exec(res.headers.get('set-cookie') ?? '');
+  return m ? `sid=${m[1]}` : null;
+}
+
+async function signup(username, unit = '#01-01') {
+  const res = await post('/signup', { username, unit, password: 'password1' });
+  assert.equal(res.status, 302, `signup ${username} failed`);
+  return sidFrom(res);
+}
+
+test('logged-out visitors are sent to /login', async () => {
+  for (const path of ['/', '/items/new', '/items/1/edit']) {
+    const res = await get(path);
+    assert.equal(res.status, 302);
+    assert.equal(res.headers.get('location'), '/login');
+  }
+  assert.equal((await get('/login')).status, 200);
+  assert.equal((await get('/signup')).status, 200);
+});
+
+test('signup logs you in and shows the board', async () => {
+  const res = await post('/signup', { username: 'alice', unit: '#03-07', password: 'password1' });
+  assert.equal(res.status, 302);
+  assert.equal(res.headers.get('location'), '/');
+  const setCookie = res.headers.get('set-cookie');
+  assert.match(setCookie, /sid=[0-9a-f]{64}/);
+  assert.match(setCookie, /HttpOnly/i);
+  assert.match(setCookie, /SameSite=Lax/i);
+
+  const board = await get('/', sidFrom(res));
+  assert.equal(board.status, 200);
+  const html = await board.text();
+  assert.ok(html.includes('alice · #03-07'));
+  assert.ok(html.includes('1 / 10 members'));
+});
+
+test('signup errors are shown on the form', async () => {
+  const res = await post('/signup', { username: 'ab', unit: '#01-01', password: 'password1' });
+  assert.equal(res.status, 400);
+  assert.ok((await res.text()).includes('Username must be 3–20 letters, numbers or _'));
+});
+
+test('login with the right password starts a session', async () => {
+  await signup('alice');
+  const res = await post('/login', { username: 'Alice', password: 'password1' });
+  assert.equal(res.status, 302);
+  assert.equal(res.headers.get('location'), '/');
+  assert.equal((await get('/', sidFrom(res))).status, 200);
+});
+
+test('wrong password shows a generic error', async () => {
+  await signup('alice');
+  const res = await post('/login', { username: 'alice', password: 'wrongpass' });
+  assert.equal(res.status, 401);
+  assert.ok((await res.text()).includes('Invalid username or password'));
+});
+
+test('non-owner gets 403 on edit/delete over HTTP', async () => {
+  const alice = await signup('alice');
+  const bob = await signup('bob');
+  assert.equal((await post('/items', { title: 'Cordless drill', description: '' }, alice)).status, 302);
+
+  assert.equal((await get('/items/1/edit', bob)).status, 403);
+  const upd = await post('/items/1', { title: 'Mine now', description: '' }, bob);
+  assert.equal(upd.status, 403);
+  assert.ok((await upd.text()).includes('Only the owner can change this item'));
+  assert.equal((await post('/items/1/delete', {}, bob)).status, 403);
+
+  const html = await (await get('/', alice)).text();
+  assert.ok(html.includes('Cordless drill'));
+  assert.ok(!html.includes('Mine now'));
+});
+
+test('owner can edit and delete over HTTP', async () => {
+  const alice = await signup('alice');
+  await post('/items', { title: 'Cordless drill', description: '' }, alice);
+  assert.equal((await get('/items/1/edit', alice)).status, 200);
+  assert.equal((await post('/items/1', { title: 'Hammer drill', description: '' }, alice)).status, 302);
+  assert.ok((await (await get('/', alice)).text()).includes('Hammer drill'));
+  assert.equal((await post('/items/1/delete', {}, alice)).status, 302);
+  assert.ok(!(await (await get('/', alice)).text()).includes('Hammer drill'));
+});
+
+test('add-item validation errors are shown on the form', async () => {
+  const alice = await signup('alice');
+  const res = await post('/items', { title: '   ', description: '' }, alice);
+  assert.equal(res.status, 400);
+  assert.ok((await res.text()).includes('Title is required'));
+});
+
+test('board shows only allowed buttons', async () => {
+  const alice = await signup('alice');
+  const bob = await signup('bob');
+  await post('/items', { title: 'Cordless drill', description: '' }, alice);
+
+  const bobHtml = await (await get('/', bob)).text();
+  assert.ok(bobHtml.includes('action="/items/1/borrow"'));
+  assert.ok(!bobHtml.includes('href="/items/1/edit"'));
+  assert.ok(!bobHtml.includes('action="/items/1/delete"'));
+
+  const aliceHtml = await (await get('/', alice)).text();
+  assert.ok(aliceHtml.includes('href="/items/1/edit"'));
+  assert.ok(aliceHtml.includes('action="/items/1/delete"'));
+  assert.ok(!aliceHtml.includes('action="/items/1/borrow"'));
+});
+
+test('borrow and return over HTTP', async () => {
+  const alice = await signup('alice');
+  const bob = await signup('bob');
+  await post('/items', { title: 'Cordless drill', description: '' }, alice);
+
+  assert.equal((await post('/items/1/borrow', {}, bob)).status, 302);
+  const lent = await (await get('/', alice)).text();
+  assert.ok(lent.includes('Borrowed by bob'));
+  assert.ok(!lent.includes('action="/items/1/delete"'), 'delete hidden while on loan');
+  assert.ok(lent.includes('action="/items/1/return"'), 'owner can mark returned');
+
+  assert.equal((await post('/items/1/return', {}, bob)).status, 302);
+  assert.ok((await (await get('/', bob)).text()).includes('Available'));
+});
+
+test('bad item ids give 404', async () => {
+  const alice = await signup('alice');
+  assert.equal((await get('/items/999/edit', alice)).status, 404);
+  assert.equal((await get('/items/abc/edit', alice)).status, 404);
+  assert.equal((await post('/items/abc/borrow', {}, alice)).status, 404);
+});
+
+test('item text is HTML-escaped', async () => {
+  const alice = await signup('alice');
+  await post('/items', { title: '<script>alert(1)</script>', description: '' }, alice);
+  const html = await (await get('/', alice)).text();
+  assert.ok(html.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
+  assert.ok(!html.includes('<script>alert(1)'));
+});
+
+test('logout ends the session', async () => {
+  const alice = await signup('alice');
+  const out = await post('/logout', {}, alice);
+  assert.equal(out.status, 302);
+  assert.equal(out.headers.get('location'), '/login');
+  const res = await get('/', alice);
+  assert.equal(res.status, 302);
+  assert.equal(res.headers.get('location'), '/login');
+});

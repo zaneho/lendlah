@@ -1,0 +1,57 @@
+<%- include('layout-top', { title: 'Board' }) %>
+<section class="board-head">
+  <div>
+    <h1>The block's lending board</h1>
+    <p class="muted"><%= items.length %> item<%= items.length === 1 ? '' : 's' %> · <%= onLoan %> on loan · everyone in the group can see everything</p>
+  </div>
+  <a class="btn btn-primary" href="/items/new">+ List an item</a>
+</section>
+
+<% if (items.length === 0) { %>
+  <div class="empty">
+    <p>Nothing listed yet.</p>
+    <p class="muted">Got a drill, ladder or tent that sits in a cupboard? <a href="/items/new">List it</a> for your neighbours.</p>
+  </div>
+<% } else { %>
+<div class="grid">
+  <% items.forEach(function (item) {
+       const mine = item.owner_id === user.id;
+       const onLoan = item.borrower_id !== null;
+       const iBorrowed = item.borrower_id === user.id;
+  %>
+  <article class="item<%= onLoan ? ' is-lent' : '' %>" data-id="<%= item.id %>">
+    <div class="thumb" aria-hidden="true"><%= item.title.charAt(0).toUpperCase() %></div>
+    <div class="item-body">
+      <div class="item-top">
+        <h2><%= item.title %></h2>
+        <% if (onLoan) { %>
+          <span class="badge badge-lent">Borrowed by <%= item.borrower_username %></span>
+        <% } else { %>
+          <span class="badge badge-free">Available</span>
+        <% } %>
+      </div>
+      <% if (item.description) { %><p class="desc"><%= item.description %></p><% } %>
+      <p class="owner">
+        <% if (mine) { %><strong>Yours</strong><% } else { %>Lent by <strong><%= item.owner_username %></strong><% } %>
+        · <%= item.owner_unit %>
+      </p>
+      <div class="actions">
+        <% if (!onLoan && !mine) { %>
+          <form method="post" action="/items/<%= item.id %>/borrow"><button class="btn btn-primary btn-sm" type="submit">Borrow</button></form>
+        <% } %>
+        <% if (onLoan && (iBorrowed || mine)) { %>
+          <form method="post" action="/items/<%= item.id %>/return"><button class="btn btn-sm" type="submit"><%= iBorrowed ? 'Return it' : 'Mark returned' %></button></form>
+        <% } %>
+        <% if (mine) { %>
+          <a class="btn btn-ghost btn-sm" href="/items/<%= item.id %>/edit">Edit</a>
+          <% if (!onLoan) { %>
+            <form method="post" action="/items/<%= item.id %>/delete" onsubmit="return confirm('Remove this item from the board?')"><button class="btn btn-danger btn-sm" type="submit">Delete</button></form>
+          <% } %>
+        <% } %>
+      </div>
+    </div>
+  </article>
+  <% }) %>
+</div>
+<% } %>
+<%- include('layout-bottom') %>

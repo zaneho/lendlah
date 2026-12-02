@@ -1,0 +1,12 @@
+<%- include('layout-top', { title: String(status) }) %>
+<section class="auth">
+  <div class="auth-card error-card">
+    <p class="status"><%= status %></p>
+    <h1><%= message %></h1>
+    <% if (status === 403) { %>
+      <p class="muted">Everyone in the group can see every item, but only the person who listed it can change it.</p>
+    <% } %>
+    <a class="btn btn-primary" href="/">Back to board</a>
+  </div>
+</section>
+<%- include('layout-bottom') %>

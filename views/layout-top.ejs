@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title><%= typeof title !== 'undefined' ? title + ' · LendLah' : 'LendLah' %></title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23e0413a'/><text x='16' y='22' font-size='17' font-family='Arial' font-weight='700' text-anchor='middle' fill='white'>L</text></svg>">
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="/"><span class="brand-mark">L</span>LendLah</a>
+    <% if (user) { %>
+      <div class="me">
+        <span class="chip" title="Members in this block's group"><%= memberCount %> / <%= maxMembers %> members</span>
+        <span class="who"><%= user.username %> · <%= user.unit %></span>
+        <form method="post" action="/logout"><button class="btn btn-ghost btn-sm" type="submit">Log out</button></form>
+      </div>
+    <% } %>
+  </div>
+</header>
+<main class="page">
+<% if (flash) { %>
+  <div class="flash" role="status"><%= flash %></div>
+<% } %>

@@ -1,0 +1,19 @@
+<%- include('layout-top', { title: 'Log in' }) %>
+<section class="auth">
+  <div class="auth-card">
+    <h1>Borrow it from next door.</h1>
+    <p class="muted">A tiny lending board for your block. Up to <%= maxMembers %> neighbours share drills, ladders, tents and more.</p>
+    <% if (error) { %><p class="error" role="alert"><%= error %></p><% } %>
+    <form method="post" action="/login" class="form">
+      <label>Username
+        <input name="username" autocomplete="username" required value="<%= values.username || '' %>" autofocus>
+      </label>
+      <label>Password
+        <input name="password" type="password" autocomplete="current-password" required>
+      </label>
+      <button class="btn btn-primary" type="submit">Log in</button>
+    </form>
+    <p class="muted small">New to the block? <a href="/signup">Create an account</a> (<%= maxMembers - memberCount %> of <%= maxMembers %> spots left)</p>
+  </div>
+</section>
+<%- include('layout-bottom') %>

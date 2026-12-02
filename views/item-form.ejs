@@ -1,0 +1,18 @@
+<%- include('layout-top', { title: item ? 'Edit item' : 'List an item' }) %>
+<section class="auth">
+  <div class="auth-card wide">
+    <p><a href="/" class="muted small">← Back to board</a></p>
+    <h1><%= item ? 'Edit your item' : 'List something to lend' %></h1>
+    <% if (error) { %><p class="error" role="alert"><%= error %></p><% } %>
+    <form method="post" action="<%= item ? '/items/' + item.id : '/items' %>" class="form">
+      <label>Title
+        <input name="title" required maxlength="80" placeholder="e.g. Cordless drill" value="<%= values.title || '' %>" autofocus>
+      </label>
+      <label>Description <span class="hint">(optional)</span>
+        <textarea name="description" rows="4" maxlength="500" placeholder="Condition, what's included, any care tips"><%= values.description || '' %></textarea>
+      </label>
+      <button class="btn btn-primary" type="submit"><%= item ? 'Save changes' : 'List item' %></button>
+    </form>
+  </div>
+</section>
+<%- include('layout-bottom') %>
