@@ -9,8 +9,12 @@
       <p class="muted"><%= memberCount %> of <%= maxMembers %> spots taken. Your unit number tells neighbours where to collect things.</p>
       <% if (error) { %><p class="error" role="alert"><%= error %></p><% } %>
       <form method="post" action="/signup" class="form">
+        <label>Invite code
+          <input name="invite" autocomplete="off" required maxlength="200" autofocus>
+          <span class="hint">Ask a neighbour for your block's invite code</span>
+        </label>
         <label>Username
-          <input name="username" autocomplete="username" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_]{3,20}" value="<%= values.username || '' %>" autofocus>
+          <input name="username" autocomplete="username" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_]{3,20}" value="<%= values.username || '' %>">
           <span class="hint">3–20 letters, numbers or _</span>
         </label>
         <label>Unit number

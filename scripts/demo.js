@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { openDb } from '../src/db.js';
 import { createApp } from '../src/app.js';
 import { seed, DEMO_PASSWORD } from './seed.js';
+import { DEV_INVITE_CODE } from '../src/auth.js';
 
 const OUT_DIR = 'demo';
 const OUT_FILE = join(OUT_DIR, 'lendlah-demo.webm');
@@ -42,7 +43,8 @@ async function main() {
   seed(db);
   // Port 0 = any free port, so a busy port can never break the recording.
   const server = await new Promise((resolve, reject) => {
-    const s = createApp(db).listen(0, () => resolve(s));
+    // The demo logs in as seeded users and never signs up, so the dev invite code is only a placeholder.
+    const s = createApp(db, { inviteCode: DEV_INVITE_CODE }).listen(0, () => resolve(s));
     s.once('error', reject);
   });
   const BASE = `http://localhost:${server.address().port}`;

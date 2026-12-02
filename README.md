@@ -18,6 +18,7 @@ The rule is enforced on the server, not just by hiding buttons. A neighbour who 
 
 There's also:
 - **Login:** username and password. Passwords are hashed with scrypt, and sessions are kept in the database.
+- **Invite code:** signup needs the block's invite code, so strangers can't join. See [Invite code](#invite-code).
 - **Database:** SQLite, using Node's built-in `node:sqlite`, so there's nothing to install.
 - **Group size:** capped at **10 members**. The 11th signup is refused.
 - **Returns:** the borrower or the owner can mark an item returned.
@@ -33,6 +34,15 @@ npm run seed     # optional: 3 demo neighbours + 6 items
 npm start        # http://localhost:3000
 ```
 
+## Invite code
+
+Signup is refused unless the form's **Invite code** matches the server's `INVITE_CODE` environment variable. The check is constant-time, and the code is never shown back on the page.
+
+- **Local dev and workshops:** if `INVITE_CODE` is not set, the server uses the documented dev code `lendlah-dev` and prints a warning at startup. `npm start` still works with no setup.
+- **Production:** with `NODE_ENV=production`, the server refuses to start unless `INVITE_CODE` is set. It never falls back to the public dev code. Set your own code first, for example `INVITE_CODE=some-long-secret NODE_ENV=production npm start` (PowerShell: `$env:INVITE_CODE="some-long-secret"; $env:NODE_ENV="production"; npm start`).
+- Leading and trailing spaces in `INVITE_CODE` and in the form are ignored, so a pasted code still works.
+- Existing members log in as before. The code only gates new signups. The seed script creates members directly and doesn't need it.
+
 Demo logins (test data from `scripts/seed.js`):
 
 | Username | Unit | Password |
@@ -47,8 +57,8 @@ Demo logins (test data from `scripts/seed.js`):
 npm test
 ```
 
-There are 53 tests, using `node:test`. They cover:
-- signup and login, including the 10-member cap and usernames that differ only in case
+There are 65 tests, using `node:test`. They cover:
+- signup and login, including the invite code, the 10-member cap and usernames that differ only in case
 - sessions
 - the owner-only rule, tested directly and over HTTP
 - borrow and return, including double borrows and returns by someone who isn't the borrower or owner
@@ -72,10 +82,10 @@ The demo script seeds a throwaway database and drives the app in a headless brow
 ```
 src/
   db.js       SQLite connection + schema
-  auth.js     signup (10-member cap), password hashing, sessions
+  auth.js     signup (10-member cap, invite-code check), password hashing, sessions
   items.js    the item record, borrow/return, and the owner-only rule
   app.js      Express routes → calls auth/items, renders views
-  server.js   entry point (PORT, DB_PATH)
+  server.js   entry point (PORT, DB_PATH, INVITE_CODE)
 views/        EJS pages (login, signup, board, item form, error)
 public/       stylesheet
 scripts/      seed.js, demo.js

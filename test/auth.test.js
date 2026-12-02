@@ -4,10 +4,24 @@ import { openDb } from '../src/db.js';
 import {
   hashPassword, verifyPassword, createUser, authenticate,
   createSession, getSessionUser, destroySession, MAX_MEMBERS,
+  resolveInviteCode, DEV_INVITE_CODE,
 } from '../src/auth.js';
 
 let db;
 beforeEach(() => { db = openDb(':memory:'); });
+
+test('invite code comes from INVITE_CODE, trimmed, with a dev fallback outside production', () => {
+  assert.equal(resolveInviteCode({ INVITE_CODE: ' my-code\n' }), 'my-code');
+  assert.equal(resolveInviteCode({}), DEV_INVITE_CODE);
+  assert.equal(resolveInviteCode({ NODE_ENV: 'development' }), DEV_INVITE_CODE);
+  assert.equal(resolveInviteCode({ INVITE_CODE: '   ' }), DEV_INVITE_CODE);
+});
+
+test('production refuses to start without a real INVITE_CODE', () => {
+  assert.throws(() => resolveInviteCode({ NODE_ENV: 'production' }), /INVITE_CODE must be set/);
+  assert.throws(() => resolveInviteCode({ NODE_ENV: 'production', INVITE_CODE: '  ' }), /INVITE_CODE must be set/);
+  assert.equal(resolveInviteCode({ NODE_ENV: 'production', INVITE_CODE: 'my-code' }), 'my-code');
+});
 
 test('password hash round-trips and rejects a wrong password', () => {
   const h = hashPassword('lendlah123');

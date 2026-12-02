@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { AppError } from './errors.js';
 import {
   MAX_MEMBERS, countMembers, createUser, authenticate,
-  createSession, getSessionUser, destroySession,
+  createSession, getSessionUser, destroySession, inviteMatches,
 } from './auth.js';
 import {
   listItems, getItem, createItem, updateItem, deleteItem, borrowItem, returnItem, notOwnerError,
@@ -33,7 +33,11 @@ function itemId(req) {
   return Number(req.params.id);
 }
 
-export function createApp(db) {
+// inviteCode is the block's shared secret that gates signup. It must be non-empty.
+export function createApp(db, { inviteCode } = {}) {
+  if (typeof inviteCode !== 'string' || inviteCode.length === 0) {
+    throw new Error('createApp needs an inviteCode (set INVITE_CODE for the server)');
+  }
   const app = express();
   app.set('view engine', 'ejs');
   app.set('views', join(ROOT, 'views'));
@@ -128,6 +132,7 @@ export function createApp(db) {
 
   app.post('/signup', (req, res) => {
     try {
+      if (!inviteMatches(inviteCode, req.body.invite)) throw new AppError(403, 'Invite code is incorrect');
       const user = createUser(db, req.body);
       startSession(res, user.id);
       flash(res, `Welcome to the block, ${user.username}!`);
@@ -202,8 +207,16 @@ export function createApp(db) {
     res.redirect('/');
   }));
 
+  // The form names the loan it ends. A return without it can't say which loan, so the
+  // 400 is a board banner ("Refresh the board"), like the other routine refusals.
   app.post('/items/:id/return', boardAction((req, res, id) => {
-    const item = returnItem(db, req.user.id, id);
+    const borrowerId = req.body.borrower_id;
+    const borrowedAt = req.body.borrowed_at;
+    if (!/^\d+$/.test(borrowerId ?? '') || !/^\d+$/.test(borrowedAt ?? '')) {
+      throw new AppError(400, 'Refresh the board and try again');
+    }
+    const loan = { borrowerId: Number(borrowerId), borrowedAt: Number(borrowedAt) };
+    const item = returnItem(db, req.user.id, id, loan);
     flash(res, `“${item.title}” is back and available again`);
     res.redirect('/');
   }));

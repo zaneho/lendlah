@@ -93,14 +93,29 @@ export function borrowItem(db, userId, itemId) {
   return getItem(db, itemId);
 }
 
-export function returnItem(db, userId, itemId) {
+// `loan` names the loan being ended ({ borrowerId, borrowedAt }), so a return
+// sent from an out-of-date page can't end someone else's newer loan.
+// Without it, the return applies to whichever loan is current.
+// Limitation: a loan is identified by (borrower, borrow time in ms), so the same
+// user re-borrowing within the same millisecond would look like the same loan.
+export function returnItem(db, userId, itemId, loan) {
   const item = mustGet(db, itemId);
   // Not on loan: a repeat (double-click) or a stale board. Refuse for everyone with a
   // 409, which the board shows as a gentle banner; nothing changes.
   if (item.borrower_id === null) throw new AppError(409, 'This item is already back and available');
+  const expected = loan ?? { borrowerId: item.borrower_id, borrowedAt: item.borrowed_at };
+  // Check the loan before the permission rule: a stale request from the previous
+  // borrower is a stale loan (409), not a permission problem (403).
+  if (expected.borrowerId !== item.borrower_id || expected.borrowedAt !== item.borrowed_at) {
+    throw new AppError(409, 'This loan already ended');
+  }
   if (userId !== item.borrower_id && userId !== item.owner_id) {
     throw new AppError(403, 'Only the borrower or owner can return this item');
   }
-  db.prepare('UPDATE items SET borrower_id = NULL, borrowed_at = NULL WHERE id = ?').run(itemId);
+  const { changes } = db.prepare(`
+    UPDATE items SET borrower_id = NULL, borrowed_at = NULL
+    WHERE id = ? AND borrower_id = ? AND borrowed_at = ?`)
+    .run(itemId, expected.borrowerId, expected.borrowedAt);
+  if (changes === 0) throw new AppError(409, 'This loan already ended');
   return getItem(db, itemId);
 }
