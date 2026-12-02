@@ -4,7 +4,7 @@
 
 Built for the Tinkertanker *Agentic Engineering* workshop (Project 3: a small CRUD app with a login and a database).
 
-![Demo](demo/lendlah-demo.webm)
+▶️ **[Watch the 45-second demo](demo/lendlah-demo.webm)**: log in, list an item, borrow it as a neighbour, get refused when editing someone else's item, return it.
 
 ## The three limits
 
