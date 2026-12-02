@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import { openDb } from '../src/db.js';
 import { createApp } from '../src/app.js';
 
+const INVITE = 'test-invite-code';
 let server, base;
 
 beforeEach(async () => {
-  const app = createApp(openDb(':memory:'));
+  const app = createApp(openDb(':memory:'), { inviteCode: INVITE });
   await new Promise((resolve) => { server = app.listen(0, resolve); });
   base = `http://127.0.0.1:${server.address().port}`;
 });
@@ -28,7 +29,7 @@ function sidFrom(res) {
 }
 
 async function signup(username, unit = '#01-01') {
-  const res = await post('/signup', { username, unit, password: 'password1' });
+  const res = await post('/signup', { username, unit, password: 'password1', invite: INVITE });
   assert.equal(res.status, 302, `signup ${username} failed`);
   return sidFrom(res);
 }
@@ -44,7 +45,7 @@ test('logged-out visitors are sent to /login', async () => {
 });
 
 test('signup logs you in and shows the board', async () => {
-  const res = await post('/signup', { username: 'alice', unit: '#03-07', password: 'password1' });
+  const res = await post('/signup', { username: 'alice', unit: '#03-07', password: 'password1', invite: INVITE });
   assert.equal(res.status, 302);
   assert.equal(res.headers.get('location'), '/');
   const setCookie = res.headers.get('set-cookie');
@@ -60,9 +61,43 @@ test('signup logs you in and shows the board', async () => {
 });
 
 test('signup errors are shown on the form', async () => {
-  const res = await post('/signup', { username: 'ab', unit: '#01-01', password: 'password1' });
+  const res = await post('/signup', { username: 'ab', unit: '#01-01', password: 'password1', invite: INVITE });
   assert.equal(res.status, 400);
   assert.ok((await res.text()).includes('Username must be 3–20 letters, numbers or _'));
+});
+
+test('signup without the block invite code is refused and creates no account', async () => {
+  const res = await post('/signup', { username: 'mallory', unit: '#01-01', password: 'password1' });
+  assert.equal(res.status, 403);
+  assert.ok((await res.text()).includes('Invite code is incorrect'));
+  assert.equal(res.headers.get('set-cookie'), null);
+  const login = await post('/login', { username: 'mallory', password: 'password1' });
+  assert.equal(login.status, 401);
+});
+
+test('signup with a wrong invite code is refused, even with valid fields', async () => {
+  const res = await post('/signup', { username: 'mallory', unit: '#01-01', password: 'password1', invite: 'guess' });
+  assert.equal(res.status, 403);
+  assert.equal((await post('/login', { username: 'mallory', password: 'password1' })).status, 401);
+});
+
+test('the invite code is checked before anything else on signup', async () => {
+  // A taken username must not reveal itself to someone without the code.
+  await signup('alice');
+  const res = await post('/signup', { username: 'alice', unit: '#01-01', password: 'password1' });
+  assert.equal(res.status, 403);
+});
+
+test('a pasted invite code with stray whitespace still works', async () => {
+  const res = await post('/signup', { username: 'alice', unit: '#01-01', password: 'password1', invite: ` ${INVITE}\n` });
+  assert.equal(res.status, 302);
+});
+
+test('signup page asks for the invite code and does not echo it back', async () => {
+  const page = await (await get('/signup')).text();
+  assert.ok(page.includes('name="invite"'));
+  const bad = await post('/signup', { username: 'ab', unit: '#01-01', password: 'password1', invite: 'hunter2' });
+  assert.ok(!(await bad.text()).includes('hunter2'));
 });
 
 test('login with the right password starts a session', async () => {
@@ -234,7 +269,7 @@ test('a POST without a form body is handled, not a 500', async () => {
   const login = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual' });
   assert.equal(login.status, 401);
   const signupRes = await fetch(`${base}/signup`, { method: 'POST', redirect: 'manual' });
-  assert.equal(signupRes.status, 400);
+  assert.equal(signupRes.status, 403); // no invite code, so refused before field checks
   const alice = await signup('alice');
   const item = await fetch(`${base}/items`, { method: 'POST', redirect: 'manual', headers: { cookie: alice } });
   assert.equal(item.status, 400);
